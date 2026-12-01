@@ -72,6 +72,14 @@ LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 #define KSCAN_INTR_CFG_INIT(inst_idx) GPIO_DT_SPEC_GET(DT_DRV_INST(inst_idx), interrupt_gpios)
 
+/*
+ * Wait after driving a row before reading the columns. A pin charged through
+ * a chain of held keys in the previous row only drains through its pull-down,
+ * and a long chain adds capacitance to the driven net, so reading at once can
+ * see stale or not-yet-settled levels. 6 rows x 10 us costs 60 us per pass.
+ */
+#define CHARLIEPLEX_SETTLE_US 10
+
 struct kscan_charlieplex_data {
     const struct device *dev;
     kscan_callback_t callback;
@@ -314,6 +322,8 @@ static int kscan_charlieplex_read(const struct device *dev) {
         if (err) {
             return err;
         }
+
+        k_busy_wait(CHARLIEPLEX_SETTLE_US);
 
         for (int col = 0; col < config->cells.len; col++) {
             if (col == row) {
